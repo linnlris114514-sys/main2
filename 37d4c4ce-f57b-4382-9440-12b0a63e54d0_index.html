@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>2027 新年贺卡</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+    background: radial-gradient(ellipse at 50% 30%, #3a0d12 0%, #1a0508 60%, #0d0204 100%);
+    color: #fff;
+  }
+  /* 烟花画布：铺满全屏，作为背景层 */
+  #fireworks {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  /* 贺卡卡片 */
+  .card {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  .year {
+    font-size: clamp(16px, 4vw, 22px);
+    letter-spacing: 0.5em;
+    color: #f5c97a;
+    margin-bottom: 18px;
+    opacity: 0.9;
+  }
+  .title {
+    font-size: clamp(44px, 12vw, 72px);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    /* 渐变金色文字 */
+    background: linear-gradient(180deg, #fff3d6 0%, #f5c97a 45%, #e89a3c 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 30px rgba(245, 201, 122, 0.35);
+    margin-bottom: 26px;
+  }
+  .wishes {
+    font-size: clamp(17px, 4.5vw, 22px);
+    line-height: 2;
+    color: #ffe9c7;
+    letter-spacing: 0.12em;
+    max-width: 480px;
+  }
+  .sign {
+    margin-top: 34px;
+    font-size: clamp(14px, 3.5vw, 16px);
+    letter-spacing: 0.3em;
+    color: rgba(255, 233, 199, 0.7);
+  }
+  /* 背景音乐按钮 */
+  .music-btn {
+    position: fixed;
+    right: 20px;
+    bottom: 24px;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 1px solid rgba(245, 201, 122, 0.6);
+    background: rgba(58, 13, 18, 0.6);
+    color: #f5c97a;
+    font-size: 20px;
+    cursor: pointer;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
+</head>
+<body>
+  <!-- 烟花画布 -->
+  <canvas id="fireworks"></canvas>
+
+  <!-- 贺卡内容 -->
+  <main class="card">
+    <div class="year">2027 · 丁未年</div>
+    <h1 class="title">新年快乐</h1>
+    <p class="wishes">
+      愿新岁胜旧年<br>
+      所求皆如愿，所行化坦途<br>
+      万事胜意，阖家安康
+    </p>
+    <div class="sign">—— 致远方的你</div>
+  </main>
+
+  <!-- 背景音乐：用 audio 标签加载外部音频文件（请替换为无版权 mp3，注意版权） -->
+  <audio id="bgm" loop preload="auto">
+    <!-- 把无版权背景音乐放到 assets/bgm.mp3，或改成你的音频公网地址 -->
+    <source src="assets/bgm.mp3" type="audio/mpeg">
+  </audio>
+  <button class="music-btn" id="musicBtn" aria-label="播放/暂停背景音乐">♪</button>
+
+<script>
+(function () {
+  const canvas = document.getElementById('fireworks');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // 调色板：金、红、粉
+  const colors = ['#f5c97a', '#ffd98a', '#e8553c', '#ff8a70', '#ffe9c7', '#ff6b81'];
+
+  const rockets = [];   // 上升的火箭
+  const particles = []; // 爆炸粒子
+
+  // 动画参数（可按课堂要求调整）
+  const FIREWORK_CHANCE = 0.03; // 烟花触发密度：数值越大，烟花越多
+  const PARTICLE_COUNT = 120;   // 每朵烟花粒子数量：数值越大，爆炸越华丽
+  const GRAVITY = 0.02;         // 重力：数值越大，粒子下落越快
+
+  function launchRocket() {
+    rockets.push({
+      x: Math.random() * W,
+      y: H,
+      targetY: H * (0.2 + Math.random() * 0.35),
+      vx: (Math.random() - 0.5) * 1.2,
+      vy: -(6 + Math.random() * 3),
+      color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+
+  function explode(x, y, color) {
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const angle = (Math.PI * 2 * i) / PARTICLE_COUNT + Math.random() * 0.2;
+      const speed = 1.5 + Math.random() * 3.5;
+      particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1,
+        color: color,
+        size: 1.5 + Math.random() * 1.5
+      });
+    }
+  }
+
+  function tick() {
+    // Canvas 内部填充：半透明深红渐变，形成拖尾
+    ctx.fillStyle = 'rgba(26, 5, 8, 0.18)';
+    ctx.fillRect(0, 0, W, H);
+
+    // 按概率发射新烟花
+    if (Math.random() < FIREWORK_CHANCE) launchRocket();
+
+    // 更新火箭
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.x += r.vx;
+      r.y += r.vy;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = r.color;
+      ctx.fill();
+
+      if (r.y <= r.targetY) {
+        explode(r.x, r.y, r.color);
+        rockets.splice(i, 1);
+      }
+    }
+
+    // 更新粒子
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += GRAVITY;   // 重力作用
+      p.vx *= 0.985;
+      p.alpha -= 0.012;
+
+      ctx.globalAlpha = Math.max(p.alpha, 0);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (p.alpha <= 0) particles.splice(i, 1);
+    }
+
+    requestAnimationFrame(tick);
+  }
+  tick();
+
+  // 背景音乐开关（浏览器要求首次交互后才能自动播放）
+  const bgm = document.getElementById('bgm');
+  const btn = document.getElementById('musicBtn');
+  let playing = false;
+  btn.addEventListener('click', function () {
+    if (playing) {
+      bgm.pause();
+      playing = false;
+      btn.textContent = '♪';
+    } else {
+      bgm.play().catch(function () {
+        // 音频文件缺失时静默处理，不影响贺卡展示
+      });
+      playing = true;
+      btn.textContent = '♫';
+    }
+  });
+})();
+</script>
+</body>
+</html>
